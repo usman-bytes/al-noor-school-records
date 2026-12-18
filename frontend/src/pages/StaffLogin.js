@@ -3,7 +3,7 @@ import { escapeHtml } from "../utils/validators.js";
 
 export function createStaffLoginPage({ onLoginSuccess, onOfflineError }) {
   const state = {
-    username: "admin",
+    username: "",
     password: "",
     loading: false,
     error: ""
@@ -65,6 +65,7 @@ export function createStaffLoginPage({ onLoginSuccess, onOfflineError }) {
                 type="text"
                 class="input"
                 value="${escapeHtml(state.username)}"
+                placeholder="Enter staff username"
                 autocomplete="username"
               />
             </div>
@@ -91,10 +92,6 @@ export function createStaffLoginPage({ onLoginSuccess, onOfflineError }) {
               ? `<div class="alert alert-error" role="alert">${escapeHtml(state.error)}</div>`
               : ""
           }
-
-          <div class="alert alert-info" style="margin-top: 14px;">
-            <span>Default initial demo credentials: <strong>admin</strong> / <strong>alnoor2026</strong> (you can change the password anytime inside <strong>Settings</strong>).</span>
-          </div>
         </section>
       </div>
     `;

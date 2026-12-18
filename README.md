@@ -18,6 +18,40 @@ A simple, low-cost web application and installable PWA designed to digitise stud
 
 ---
 
+## Application Workflow (Parent View & Staff View)
+
+The top navigation bar includes a **Demo Role Switcher** (`Parent View` | `Staff Demo`) to demonstrate both user experiences cleanly on desktop and mobile (using a top navbar on desktop and a fixed bottom navigation bar on mobile).
+
+### 1. Parent View Workflow (Fee-Status Portal)
+Designed for parents to check fee status from home without visiting the school office (no admin or staff links are visible in this view):
+
+1. **Open Portal:** The app opens in `Parent View` showing the Roll Number Lookup card (with quick demo chips like `AN-101`, `AN-105`, `AN-402`).
+2. **Enter Roll Number:** Parent types a student's roll number and clicks **Check Fee Status**.
+3. **Frontend & Python Validation:** JavaScript checks for empty/invalid format, then sends `GET /api/parent/fee-status?roll_number=...` to Flask, where Python trims and validates the roll number.
+4. **SQLite Query & Calculation:** Python queries `Students` and `Fees` in SQLite and computes `Outstanding Balance = Total Assigned Fees − Total Paid Fees`.
+5. **Display Result:**
+   - **Valid roll number:** Displays the student's profile card (name, class, section, overall badge), summary metrics (Assigned, Paid, Outstanding), and month-by-month fee table.
+   - **Unknown roll number:** Displays *"Student record not found. Please check the roll number and try again."*
+
+### 2. Staff / Admin Demo View Workflow
+Designed for school staff to replace paper registers and scattered Excel files across four screens:
+
+1. **Dashboard (Summary):**
+   - Calls `GET /api/summary` on load.
+   - Displays 4 KPI cards: **Total Sample Students (50)**, **Overall Attendance %**, **Total Fees Collected**, and **Total Unpaid / Outstanding**.
+   - Displays the **Class-Wise Attendance Percentage** table calculated strictly from recorded database entries: `(Days Present ÷ Total Recorded Attendance Days) × 100`.
+2. **Students Directory:**
+   - Calls `GET /api/students` with live search (roll number or name) and class filter (`Class 1`–`Class 10`).
+   - Shows each student's roll number, class/section, recorded attendance percentage, and outstanding fee balance.
+3. **Attendance Register:**
+   - **View & Filter:** Calls `GET /api/attendance` to filter entries by student search, class, or date and shows the filtered attendance percentage.
+   - **Mark Attendance:** Staff enters a Roll Number, Date, and Status (`Present` or `Absent`) and submits `POST /api/attendance`. Python validates the date/status and SQLite enforces `UNIQUE (student_id, attendance_date)` to prevent duplicate attendance for the same student on the same date.
+4. **Fee Ledger:**
+   - **Filter & Totals:** Calls `GET /api/fees` with class, month, status (`Paid`, `Pending`, `Unpaid`), and search filters, displaying recalculated Assigned, Paid, and Unpaid totals.
+   - **Update Payment:** Clicking **Update Paid** opens a modal to enter a new paid amount; Python validates `0 <= paid_amount <= fee_amount` via `PATCH /api/fees/<id>`, updates `payment_status`, and recalculates unpaid totals immediately.
+
+---
+
 ## Local Setup & Running the Demo
 
 ### 1. Install Python Dependencies

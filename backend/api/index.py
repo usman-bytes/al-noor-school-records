@@ -4,11 +4,22 @@ from pathlib import Path
 import os
 import shutil
 import sys
+import types
 
-# Ensure project root is importable when executed directly or via Vercel serverless
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+# Support both repo-root execution (python -m backend.api.index) and
+# Vercel Services execution where root="backend" makes backend/ the service root.
+SERVICE_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = SERVICE_ROOT.parent
+if (REPO_ROOT / "backend").is_dir():
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+else:
+    if str(SERVICE_ROOT) not in sys.path:
+        sys.path.insert(0, str(SERVICE_ROOT))
+    if "backend" not in sys.modules:
+        backend_pkg = types.ModuleType("backend")
+        backend_pkg.__path__ = [str(SERVICE_ROOT)]
+        sys.modules["backend"] = backend_pkg
 
 from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
@@ -176,7 +187,10 @@ def create_app(db_path: Path | str | None = None) -> Flask:
         return jsonify({"ok": True, **result})
 
     def _serve_frontend_path(relative_path: str):
-        """Serve Vite build (dist) if available, otherwise serve raw ES-module frontend."""
+        """Serve Vite build (dist) or raw frontend locally; return 404 JSON on split API service."""
+        if not FRONTEND_DIR.exists():
+            return jsonify({"ok": False, "error": "Route not found on API service."}), 404
+
         dist_dir = FRONTEND_DIR / "dist"
         if dist_dir.exists():
             candidate = dist_dir / relative_path

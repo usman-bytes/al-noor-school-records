@@ -28,3 +28,6 @@ class Config:
     DEBUG = os.environ.get("FLASK_DEBUG", "0") == "1"
     PORT = int(os.environ.get("PORT", "5000"))
     JSON_SORT_KEYS = False
+    SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "al-noor-school-session-key-2026")
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"

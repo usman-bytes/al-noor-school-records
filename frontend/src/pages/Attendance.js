@@ -5,7 +5,7 @@ import { renderStatusBadge } from "../components/StatusBadge.js";
 import { api } from "../services/api.js";
 import { escapeHtml, validateRollNumberInput } from "../utils/validators.js";
 
-export function createAttendancePage({ onOfflineError }) {
+export function createAttendancePage({ onOfflineError, onAuthRequired }) {
   const state = {
     loading: true,
     submitting: false,
@@ -40,6 +40,10 @@ export function createAttendancePage({ onOfflineError }) {
       if (data.classes?.length) state.classes = data.classes;
       if (data.available_dates?.length) state.availableDates = data.available_dates;
     } catch (err) {
+      if (err.authRequired && onAuthRequired) {
+        onAuthRequired();
+        return;
+      }
       state.error = err.message || "Unable to load attendance records.";
       if (err.offline && onOfflineError) {
         onOfflineError(err.message);
@@ -80,6 +84,10 @@ export function createAttendancePage({ onOfflineError }) {
       state.formRoll = "";
       await fetchAttendance(container);
     } catch (err) {
+      if (err.authRequired && onAuthRequired) {
+        onAuthRequired();
+        return;
+      }
       state.feedback = err.message || "Could not record attendance.";
       state.feedbackType = "error";
       if (err.offline && onOfflineError) {

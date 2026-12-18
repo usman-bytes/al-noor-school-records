@@ -7,11 +7,12 @@ const API_BASE =
   "/api";
 
 export class ApiClientError extends Error {
-  constructor(message, { status = 0, offline = false } = {}) {
+  constructor(message, { status = 0, offline = false, authRequired = false } = {}) {
     super(message);
     this.name = "ApiClientError";
     this.status = status;
     this.offline = offline;
+    this.authRequired = authRequired;
   }
 }
 
@@ -20,6 +21,7 @@ async function request(path, options = {}) {
   let response;
   try {
     response = await fetch(url, {
+      credentials: "same-origin",
       headers: {
         "Content-Type": "application/json",
         ...(options.headers || {})
@@ -42,11 +44,13 @@ async function request(path, options = {}) {
 
   if (!response.ok || (payload && payload.ok === false)) {
     const isOffline = response.status === 503 && payload?.offline;
+    const isAuthRequired = response.status === 401 || Boolean(payload?.auth_required);
     const message =
       payload?.error || `Request failed (${response.status}). Please try again.`;
     throw new ApiClientError(message, {
       status: response.status,
-      offline: Boolean(isOffline)
+      offline: Boolean(isOffline),
+      authRequired: isAuthRequired
     });
   }
 
@@ -55,6 +59,16 @@ async function request(path, options = {}) {
 
 export const api = {
   getHealth: () => request("/health"),
+  getStaffSession: () => request("/auth/me"),
+  loginStaff: ({ username, password }) =>
+    request("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password })
+    }),
+  logoutStaff: () =>
+    request("/auth/logout", {
+      method: "POST"
+    }),
   getSummary: () => request("/summary"),
   getStudents: ({ search = "", className = "" } = {}) => {
     const params = new URLSearchParams();
@@ -63,8 +77,15 @@ export const api = {
     const qs = params.toString();
     return request(`/students${qs ? `?${qs}` : ""}`);
   },
+  createStudent: (payload) =>
+    request("/students", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
   getStudentByRoll: (rollNumber) =>
     request(`/students/${encodeURIComponent(rollNumber)}`),
+  getStudentReportPdfUrl: (rollNumber) =>
+    `${API_BASE}/students/${encodeURIComponent(rollNumber)}/report-pdf`,
   getParentFeeStatus: (rollNumber) =>
     request(`/parent/fee-status?roll_number=${encodeURIComponent(rollNumber)}`),
   getAttendance: ({ className = "", date = "", search = "" } = {}) => {
@@ -93,5 +114,20 @@ export const api = {
     request(`/fees/${encodeURIComponent(feeId)}`, {
       method: "PATCH",
       body: JSON.stringify({ paid_amount: paidAmount })
+    }),
+  getCustomFields: () => request("/settings/custom-fields"),
+  createCustomField: ({ field_label, field_type, is_required }) =>
+    request("/settings/custom-fields", {
+      method: "POST",
+      body: JSON.stringify({ field_label, field_type, is_required })
+    }),
+  deleteCustomField: (fieldId) =>
+    request(`/settings/custom-fields/${encodeURIComponent(fieldId)}`, {
+      method: "DELETE"
+    }),
+  changeStaffPassword: ({ current_password, new_password, confirm_password }) =>
+    request("/settings/password", {
+      method: "POST",
+      body: JSON.stringify({ current_password, new_password, confirm_password })
     })
 };

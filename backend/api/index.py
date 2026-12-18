@@ -1,5 +1,6 @@
 """Flask API entrypoint for local demo and Vercel Python serverless deployment."""
 
+from functools import wraps
 from pathlib import Path
 import os
 import shutil
@@ -21,19 +22,31 @@ else:
         backend_pkg.__path__ = [str(SERVICE_ROOT)]
         sys.modules["backend"] = backend_pkg
 
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, Response, jsonify, request, send_from_directory, session
 from flask_cors import CORS
 
 from backend.config import Config, FRONTEND_DIR, get_database_path
 from backend.database.seed import seed_database
 from backend.modules.attendance import list_attendance, record_attendance
+from backend.modules.auth import authenticate_staff
 from backend.modules.fees import (
     get_dashboard_summary,
     list_fees,
     lookup_parent_fee_status,
     update_fee_record_payment,
 )
-from backend.modules.students import get_student_profile_by_roll, list_students
+from backend.modules.pdf_report import build_student_performance_pdf
+from backend.modules.settings import (
+    change_staff_password,
+    create_custom_field,
+    list_custom_fields,
+    remove_custom_field,
+)
+from backend.modules.students import (
+    create_student_record,
+    get_student_profile_by_roll,
+    list_students,
+)
 from backend.validation.input_validation import AppError
 
 
@@ -63,11 +76,32 @@ def create_app(db_path: Path | str | None = None) -> Flask:
     """Create and configure the Flask application."""
     app = Flask(__name__)
     app.config.from_object(Config)
-    CORS(app)
+    app.secret_key = Config.SECRET_KEY
+    CORS(app, supports_credentials=True)
 
     runtime_db, storage_mode = _resolve_runtime_db_path(db_path)
     app.config["DB_PATH"] = runtime_db
     app.config["STORAGE_MODE"] = storage_mode
+
+    def require_staff_auth(view_fn):
+        """Restrict staff-only endpoints to authenticated staff admin sessions."""
+
+        @wraps(view_fn)
+        def wrapped(*args, **kwargs):
+            if not session.get("staff_user"):
+                return (
+                    jsonify(
+                        {
+                            "ok": False,
+                            "auth_required": True,
+                            "error": "Staff authentication required. Please sign in to continue.",
+                        }
+                    ),
+                    401,
+                )
+            return view_fn(*args, **kwargs)
+
+        return wrapped
 
     @app.errorhandler(AppError)
     def handle_app_error(err: AppError):
@@ -101,12 +135,47 @@ def create_app(db_path: Path | str | None = None) -> Flask:
             }
         )
 
+    @app.post("/api/auth/login")
+    def api_auth_login():
+        payload = request.get_json(silent=True) or {}
+        user = authenticate_staff(
+            username=payload.get("username", ""),
+            password=payload.get("password", ""),
+            db_path=app.config["DB_PATH"],
+        )
+        session["staff_user"] = user["username"]
+        session["staff_name"] = user["full_name"]
+        return jsonify({"ok": True, "user": user})
+
+    @app.post("/api/auth/logout")
+    def api_auth_logout():
+        session.clear()
+        return jsonify({"ok": True})
+
+    @app.get("/api/auth/me")
+    def api_auth_me():
+        username = session.get("staff_user")
+        if not username:
+            return jsonify({"ok": True, "authenticated": False, "user": None})
+        return jsonify(
+            {
+                "ok": True,
+                "authenticated": True,
+                "user": {
+                    "username": username,
+                    "full_name": session.get("staff_name", "School Administrator"),
+                },
+            }
+        )
+
     @app.get("/api/summary")
+    @require_staff_auth
     def api_summary():
         data = get_dashboard_summary(db_path=app.config["DB_PATH"])
         return jsonify({"ok": True, **data})
 
     @app.get("/api/students")
+    @require_staff_auth
     def api_list_students():
         search = request.args.get("search", "")
         class_name = request.args.get("class_name", "")
@@ -117,13 +186,47 @@ def create_app(db_path: Path | str | None = None) -> Flask:
         )
         return jsonify({"ok": True, **data})
 
+    @app.post("/api/students")
+    @require_staff_auth
+    def api_create_student():
+        payload = request.get_json(silent=True) or {}
+        created = create_student_record(
+            roll_number=payload.get("roll_number", ""),
+            full_name=payload.get("full_name", ""),
+            class_name=payload.get("class_name", ""),
+            section=payload.get("section", "A"),
+            monthly_fee=payload.get("monthly_fee"),
+            paid_amount=payload.get("paid_amount", 0),
+            fee_month=payload.get("fee_month", "November 2026"),
+            custom_values=payload.get("custom_fields"),
+            db_path=app.config["DB_PATH"],
+        )
+        return jsonify({"ok": True, "student": created}), 201
+
     @app.get("/api/students/<roll_number>")
+    @require_staff_auth
     def api_get_student(roll_number: str):
         data = get_student_profile_by_roll(
             roll_number=roll_number,
             db_path=app.config["DB_PATH"],
         )
         return jsonify({"ok": True, **data})
+
+    @app.get("/api/students/<roll_number>/report-pdf")
+    @require_staff_auth
+    def api_student_report_pdf(roll_number: str):
+        pdf_bytes, filename = build_student_performance_pdf(
+            roll_number=roll_number,
+            db_path=app.config["DB_PATH"],
+        )
+        return Response(
+            pdf_bytes,
+            mimetype="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Cache-Control": "no-store",
+            },
+        )
 
     @app.get("/api/parent/fee-status")
     def api_parent_fee_status():
@@ -135,6 +238,7 @@ def create_app(db_path: Path | str | None = None) -> Flask:
         return jsonify({"ok": True, **data})
 
     @app.get("/api/attendance")
+    @require_staff_auth
     def api_list_attendance():
         class_name = request.args.get("class_name", "")
         attendance_date = request.args.get("date", "")
@@ -148,6 +252,7 @@ def create_app(db_path: Path | str | None = None) -> Flask:
         return jsonify({"ok": True, **data})
 
     @app.post("/api/attendance")
+    @require_staff_auth
     def api_record_attendance():
         payload = request.get_json(silent=True) or {}
         created = record_attendance(
@@ -159,6 +264,7 @@ def create_app(db_path: Path | str | None = None) -> Flask:
         return jsonify({"ok": True, "record": created}), 201
 
     @app.get("/api/fees")
+    @require_staff_auth
     def api_list_fees():
         class_name = request.args.get("class_name", "")
         fee_month = request.args.get("fee_month", "")
@@ -175,6 +281,7 @@ def create_app(db_path: Path | str | None = None) -> Flask:
 
     @app.patch("/api/fees/<int:fee_id>")
     @app.post("/api/fees/<int:fee_id>")
+    @require_staff_auth
     def api_update_fee(fee_id: int):
         payload = request.get_json(silent=True) or {}
         if "paid_amount" not in payload:
@@ -182,6 +289,43 @@ def create_app(db_path: Path | str | None = None) -> Flask:
         result = update_fee_record_payment(
             fee_id=fee_id,
             paid_amount=payload.get("paid_amount"),
+            db_path=app.config["DB_PATH"],
+        )
+        return jsonify({"ok": True, **result})
+
+    @app.get("/api/settings/custom-fields")
+    @require_staff_auth
+    def api_get_custom_fields():
+        fields = list_custom_fields(db_path=app.config["DB_PATH"])
+        return jsonify({"ok": True, "fields": fields})
+
+    @app.post("/api/settings/custom-fields")
+    @require_staff_auth
+    def api_add_custom_field():
+        payload = request.get_json(silent=True) or {}
+        created = create_custom_field(
+            field_label=payload.get("field_label", ""),
+            field_type=payload.get("field_type", "text"),
+            is_required=payload.get("is_required", False),
+            db_path=app.config["DB_PATH"],
+        )
+        return jsonify({"ok": True, "field": created}), 201
+
+    @app.delete("/api/settings/custom-fields/<int:field_id>")
+    @require_staff_auth
+    def api_delete_custom_field(field_id: int):
+        remove_custom_field(field_id=field_id, db_path=app.config["DB_PATH"])
+        return jsonify({"ok": True})
+
+    @app.post("/api/settings/password")
+    @require_staff_auth
+    def api_change_staff_password():
+        payload = request.get_json(silent=True) or {}
+        result = change_staff_password(
+            username=session["staff_user"],
+            current_password=payload.get("current_password", ""),
+            new_password=payload.get("new_password", ""),
+            confirm_password=payload.get("confirm_password", ""),
             db_path=app.config["DB_PATH"],
         )
         return jsonify({"ok": True, **result})

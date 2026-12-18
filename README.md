@@ -33,22 +33,26 @@ Designed for parents to check fee status from home without visiting the school o
    - **Valid roll number:** Displays the student's profile card (name, class, section, overall badge), summary metrics (Assigned, Paid, Outstanding), and month-by-month fee table.
    - **Unknown roll number:** Displays *"Student record not found. Please check the roll number and try again."*
 
-### 2. Staff / Admin Demo View Workflow
-Designed for school staff to replace paper registers and scattered Excel files across four screens:
+### 2. Staff Admin Portal Workflow (Authentication Required)
+Switching to **Staff Admin** requires signing in via `POST /api/auth/login` (initial demo credentials: `admin` / `alnoor2026`, hashed in SQLite `StaffUsers` and changeable anytime in **Settings**). Parent View remains public without sign-in.
 
 1. **Dashboard (Summary):**
    - Calls `GET /api/summary` on load.
-   - Displays 4 KPI cards: **Total Sample Students (50)**, **Overall Attendance %**, **Total Fees Collected**, and **Total Unpaid / Outstanding**.
+   - Displays 4 KPI cards: **Total Sample Students**, **Overall Attendance %**, **Total Fees Collected**, and **Total Unpaid / Outstanding**.
    - Displays the **Class-Wise Attendance Percentage** table calculated strictly from recorded database entries: `(Days Present ÷ Total Recorded Attendance Days) × 100`.
-2. **Students Directory:**
-   - Calls `GET /api/students` with live search (roll number or name) and class filter (`Class 1`–`Class 10`).
-   - Shows each student's roll number, class/section, recorded attendance percentage, and outstanding fee balance.
+2. **Students Directory, Create Student & Branded PDF Report:**
+   - **List & Search:** Calls `GET /api/students` with live search (roll number or name) and class filter (`Class 1`–`Class 10`).
+   - **Create Student:** Clicking **+ Add Student** opens a form (`POST /api/students`) that saves the new student, initial fee record, and any configured custom fields directly into SQLite—making them immediately visible in the Students table and Parent Fee-Status lookup.
+   - **Download Branded PDF Report:** Clicking **Download PDF** on any student row calls `GET /api/students/<roll_number>/report-pdf` to generate an **Al-Noor Public School** branded A4 PDF summarizing the student's profile, custom fields, overall attendance standing, fee summary, monthly fee table, and recent attendance log.
 3. **Attendance Register:**
    - **View & Filter:** Calls `GET /api/attendance` to filter entries by student search, class, or date and shows the filtered attendance percentage.
    - **Mark Attendance:** Staff enters a Roll Number, Date, and Status (`Present` or `Absent`) and submits `POST /api/attendance`. Python validates the date/status and SQLite enforces `UNIQUE (student_id, attendance_date)` to prevent duplicate attendance for the same student on the same date.
 4. **Fee Ledger:**
    - **Filter & Totals:** Calls `GET /api/fees` with class, month, status (`Paid`, `Pending`, `Unpaid`), and search filters, displaying recalculated Assigned, Paid, and Unpaid totals.
    - **Update Payment:** Clicking **Update Paid** opens a modal to enter a new paid amount; Python validates `0 <= paid_amount <= fee_amount` via `PATCH /api/fees/<id>`, updates `payment_status`, and recalculates unpaid totals immediately.
+5. **Settings (Custom Fields & Password Security):**
+   - **Custom Student Fields:** Staff can add (`POST /api/settings/custom-fields`) or remove (`DELETE /api/settings/custom-fields/<id>`) custom fields (Text, Phone, Number, Date, Required/Optional) for the student registration flow and PDF reports.
+   - **Change Admin Password:** Staff can update the hashed administrator password stored in SQLite via `POST /api/settings/password`.
 
 ---
 

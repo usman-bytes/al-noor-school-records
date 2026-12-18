@@ -1,7 +1,10 @@
 """Seed script creating 50 dummy students with linked fee and attendance records."""
 
 from pathlib import Path
+import os
 import sqlite3
+
+from werkzeug.security import generate_password_hash
 
 from backend.config import get_database_path
 from backend.database.connection import db_session, init_db
@@ -118,14 +121,46 @@ def _derive_fee_payment(idx: int, month_idx: int, fee_amount: float) -> tuple[fl
     return fee_amount, "Paid"
 
 
+def _ensure_staff_and_custom_fields(conn: sqlite3.Connection) -> None:
+    """Ensure default staff admin user and starter custom fields exist."""
+    staff_count = conn.execute("SELECT COUNT(*) FROM StaffUsers;").fetchone()[0]
+    if staff_count == 0:
+        default_pw = os.environ.get("STAFF_ADMIN_PASSWORD", "alnoor2026")
+        conn.execute(
+            """
+            INSERT INTO StaffUsers (username, password_hash, full_name)
+            VALUES (?, ?, ?);
+            """,
+            ("admin", generate_password_hash(default_pw), "School Administrator"),
+        )
+
+    cf_count = conn.execute("SELECT COUNT(*) FROM CustomFields;").fetchone()[0]
+    if cf_count == 0:
+        conn.executemany(
+            """
+            INSERT INTO CustomFields (field_key, field_label, field_type, is_required)
+            VALUES (?, ?, ?, ?);
+            """,
+            [
+                ("guardian_name", "Guardian Name", "text", 0),
+                ("contact_phone", "Parent Contact", "tel", 0),
+            ],
+        )
+
+
 def seed_database(db_path: Path | str | None = None, reset: bool = False) -> dict[str, int]:
     """Initialize schema and insert 50 dummy students with fee and attendance records."""
     resolved = init_db(db_path)
     with db_session(resolved) as conn:
         if reset:
+            conn.execute("DELETE FROM StudentCustomValues;")
+            conn.execute("DELETE FROM CustomFields;")
+            conn.execute("DELETE FROM StaffUsers;")
             conn.execute("DELETE FROM Attendance;")
             conn.execute("DELETE FROM Fees;")
             conn.execute("DELETE FROM Students;")
+
+        _ensure_staff_and_custom_fields(conn)
 
         existing_count = conn.execute("SELECT COUNT(*) FROM Students;").fetchone()[0]
         if existing_count > 0:

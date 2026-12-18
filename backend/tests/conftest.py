@@ -16,9 +16,26 @@ def seeded_db(tmp_path: Path) -> Path:
 
 
 @pytest.fixture()
-def client(seeded_db: Path):
-    """Flask test client bound to the isolated seeded database."""
+def app_instance(seeded_db: Path):
+    """Create a single Flask app bound to the isolated seeded database."""
     app = create_app(db_path=seeded_db)
     app.config["TESTING"] = True
-    with app.test_client() as test_client:
-        yield test_client
+    return app
+
+
+@pytest.fixture()
+def client(app_instance):
+    """Unauthenticated Flask test client (Parent Portal & public routes)."""
+    return app_instance.test_client()
+
+
+@pytest.fixture()
+def staff_client(app_instance):
+    """Authenticated Staff Admin Flask test client."""
+    test_client = app_instance.test_client()
+    res = test_client.post(
+        "/api/auth/login",
+        json={"username": "admin", "password": "alnoor2026"},
+    )
+    assert res.status_code == 200
+    return test_client

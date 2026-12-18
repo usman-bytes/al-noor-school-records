@@ -262,3 +262,163 @@ def fetch_class_attendance_aggregates(conn: sqlite3.Connection) -> list[dict[str
         """
     ).fetchall()
     return _rows_to_dicts(rows)
+
+
+def insert_student(
+    conn: sqlite3.Connection,
+    roll_number: str,
+    full_name: str,
+    class_name: str,
+    section: str,
+) -> dict[str, Any]:
+    """Insert a new student record and return the created row."""
+    cursor = conn.execute(
+        """
+        INSERT INTO Students (roll_number, full_name, class_name, section)
+        VALUES (?, ?, ?, ?);
+        """,
+        (roll_number, full_name, class_name, section),
+    )
+    row = conn.execute(
+        """
+        SELECT id, roll_number, full_name, class_name, section, created_at
+        FROM Students
+        WHERE id = ?;
+        """,
+        (cursor.lastrowid,),
+    ).fetchone()
+    return dict(row)
+
+
+def insert_fee_record(
+    conn: sqlite3.Connection,
+    student_id: int,
+    fee_month: str,
+    fee_amount: float,
+    paid_amount: float,
+    payment_status: str,
+    due_date: str | None = None,
+) -> dict[str, Any]:
+    """Insert a fee record for a student."""
+    cursor = conn.execute(
+        """
+        INSERT INTO Fees (student_id, fee_month, fee_amount, paid_amount, payment_status, due_date)
+        VALUES (?, ?, ?, ?, ?, ?);
+        """,
+        (student_id, fee_month, fee_amount, paid_amount, payment_status, due_date),
+    )
+    return fetch_fee_by_id(conn, cursor.lastrowid)
+
+
+def fetch_custom_fields(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Return all configured custom fields ordered by creation."""
+    rows = conn.execute(
+        """
+        SELECT id, field_key, field_label, field_type, is_required, created_at
+        FROM CustomFields
+        ORDER BY id ASC;
+        """
+    ).fetchall()
+    return _rows_to_dicts(rows)
+
+
+def insert_custom_field(
+    conn: sqlite3.Connection,
+    field_key: str,
+    field_label: str,
+    field_type: str,
+    is_required: int,
+) -> dict[str, Any]:
+    """Insert a new custom field definition."""
+    cursor = conn.execute(
+        """
+        INSERT INTO CustomFields (field_key, field_label, field_type, is_required)
+        VALUES (?, ?, ?, ?);
+        """,
+        (field_key, field_label, field_type, is_required),
+    )
+    row = conn.execute(
+        """
+        SELECT id, field_key, field_label, field_type, is_required, created_at
+        FROM CustomFields
+        WHERE id = ?;
+        """,
+        (cursor.lastrowid,),
+    ).fetchone()
+    return dict(row)
+
+
+def delete_custom_field(conn: sqlite3.Connection, field_id: int) -> bool:
+    """Delete a custom field definition and its cascading values."""
+    cursor = conn.execute("DELETE FROM CustomFields WHERE id = ?;", (field_id,))
+    return cursor.rowcount > 0
+
+
+def upsert_student_custom_value(
+    conn: sqlite3.Connection,
+    student_id: int,
+    field_id: int,
+    field_value: str,
+) -> None:
+    """Insert or update a custom field value for a student."""
+    conn.execute(
+        """
+        INSERT INTO StudentCustomValues (student_id, field_id, field_value)
+        VALUES (?, ?, ?)
+        ON CONFLICT(student_id, field_id)
+        DO UPDATE SET field_value = excluded.field_value;
+        """,
+        (student_id, field_id, field_value),
+    )
+
+
+def fetch_custom_values_for_student(
+    conn: sqlite3.Connection, student_id: int
+) -> list[dict[str, Any]]:
+    """Return custom field definitions paired with a student's stored values."""
+    rows = conn.execute(
+        """
+        SELECT
+            cf.id AS field_id,
+            cf.field_key,
+            cf.field_label,
+            cf.field_type,
+            cf.is_required,
+            COALESCE(scv.field_value, '') AS field_value
+        FROM CustomFields cf
+        LEFT JOIN StudentCustomValues scv
+            ON scv.field_id = cf.id AND scv.student_id = ?
+        ORDER BY cf.id ASC;
+        """,
+        (student_id,),
+    ).fetchall()
+    return _rows_to_dicts(rows)
+
+
+def fetch_staff_by_username(
+    conn: sqlite3.Connection, username: str
+) -> dict[str, Any] | None:
+    """Fetch a staff admin user by username."""
+    row = conn.execute(
+        """
+        SELECT id, username, password_hash, full_name, updated_at
+        FROM StaffUsers
+        WHERE LOWER(username) = LOWER(?);
+        """,
+        (username,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def update_staff_password_hash(
+    conn: sqlite3.Connection, user_id: int, new_hash: str
+) -> None:
+    """Update a staff user's password hash and updated_at timestamp."""
+    conn.execute(
+        """
+        UPDATE StaffUsers
+        SET password_hash = ?, updated_at = datetime('now')
+        WHERE id = ?;
+        """,
+        (new_hash, user_id),
+    )

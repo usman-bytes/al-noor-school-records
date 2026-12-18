@@ -9,7 +9,7 @@ import {
   validatePaidAmountInput
 } from "../utils/validators.js";
 
-export function createFeesPage({ onOfflineError }) {
+export function createFeesPage({ onOfflineError, onAuthRequired }) {
   const state = {
     loading: true,
     error: "",
@@ -44,6 +44,10 @@ export function createFeesPage({ onOfflineError }) {
       if (data.classes?.length) state.classes = data.classes;
       if (data.months?.length) state.months = data.months;
     } catch (err) {
+      if (err.authRequired && onAuthRequired) {
+        onAuthRequired();
+        return;
+      }
       state.error = err.message || "Unable to load fee records.";
       if (err.offline && onOfflineError) {
         onOfflineError(err.message);
@@ -72,6 +76,10 @@ export function createFeesPage({ onOfflineError }) {
       state.editingFee = null;
       await fetchFees(container);
     } catch (err) {
+      if (err.authRequired && onAuthRequired) {
+        onAuthRequired();
+        return;
+      }
       state.editError = err.message || "Unable to update fee record.";
       if (err.offline && onOfflineError) {
         onOfflineError(err.message);

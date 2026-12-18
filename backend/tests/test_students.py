@@ -1,9 +1,9 @@
 """Test Cases 1-4: Dummy dataset seeding and roll-number search validation."""
 
 
-def test_tc01_seed_50_dummy_students(client):
+def test_tc01_seed_50_dummy_students(staff_client):
     """TC-01: Load or seed the 50 dummy student records."""
-    res = client.get("/api/students")
+    res = staff_client.get("/api/students")
     assert res.status_code == 200
     data = res.get_json()
     assert data["ok"] is True
@@ -12,7 +12,7 @@ def test_tc01_seed_50_dummy_students(client):
 
 
 def test_tc02_search_valid_roll_number(client):
-    """TC-02: Search a valid roll number (case-insensitive & trimmed)."""
+    """TC-02: Parent searches a valid roll number (case-insensitive & trimmed)."""
     res = client.get("/api/parent/fee-status?roll_number=%20an-101%20")
     assert res.status_code == 200
     data = res.get_json()

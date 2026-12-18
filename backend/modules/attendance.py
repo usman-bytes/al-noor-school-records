@@ -10,11 +10,14 @@ from backend.calculations.attendance_calculator import (
 )
 from backend.database.connection import db_session
 from backend.database.queries import (
+    delete_attendance_record,
+    fetch_attendance_by_id,
     fetch_attendance_records,
     fetch_class_attendance_aggregates,
     fetch_distinct_classes,
     fetch_student_by_roll,
     insert_attendance_record,
+    update_attendance_record,
 )
 from backend.modules.students import STUDENT_NOT_FOUND_MSG
 from backend.validation.input_validation import (
@@ -118,3 +121,42 @@ def record_attendance(
                 f"Attendance for {student['roll_number']} on {valid_date} is already recorded."
             ) from exc
         return created
+
+
+def update_attendance(
+    attendance_id: int,
+    attendance_date: object,
+    status: object,
+    db_path: Path | str | None = None,
+) -> dict[str, Any]:
+    """Update an existing attendance record's date or Present/Absent status."""
+    valid_date = validate_attendance_date(attendance_date)
+    valid_status = validate_attendance_status(status)
+
+    with db_session(db_path) as conn:
+        existing = fetch_attendance_by_id(conn, attendance_id)
+        if not existing:
+            raise NotFoundError("Attendance record not found.")
+        try:
+            updated = update_attendance_record(
+                conn,
+                attendance_id=attendance_id,
+                attendance_date=valid_date,
+                status=valid_status,
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ConflictError(
+                f"Attendance for {existing['roll_number']} on {valid_date} is already recorded."
+            ) from exc
+        return updated
+
+
+def delete_attendance(
+    attendance_id: int,
+    db_path: Path | str | None = None,
+) -> None:
+    """Delete an attendance record by ID."""
+    with db_session(db_path) as conn:
+        deleted = delete_attendance_record(conn, attendance_id)
+        if not deleted:
+            raise NotFoundError("Attendance record not found.")

@@ -27,12 +27,20 @@ from flask_cors import CORS
 
 from backend.config import Config, FRONTEND_DIR, get_database_path
 from backend.database.seed import seed_database
-from backend.modules.attendance import list_attendance, record_attendance
+from backend.modules.attendance import (
+    delete_attendance,
+    list_attendance,
+    record_attendance,
+    update_attendance,
+)
 from backend.modules.auth import authenticate_staff
 from backend.modules.fees import (
+    create_fee_record,
+    edit_fee_record,
     get_dashboard_summary,
     list_fees,
     lookup_parent_fee_status,
+    remove_fee_record,
     update_fee_record_payment,
 )
 from backend.modules.pdf_report import build_student_performance_pdf
@@ -263,6 +271,28 @@ def create_app(db_path: Path | str | None = None) -> Flask:
         )
         return jsonify({"ok": True, "record": created}), 201
 
+    @app.put("/api/attendance/<int:attendance_id>")
+    @app.patch("/api/attendance/<int:attendance_id>")
+    @require_staff_auth
+    def api_edit_attendance(attendance_id: int):
+        payload = request.get_json(silent=True) or {}
+        updated = update_attendance(
+            attendance_id=attendance_id,
+            attendance_date=payload.get("attendance_date", ""),
+            status=payload.get("status", ""),
+            db_path=app.config["DB_PATH"],
+        )
+        return jsonify({"ok": True, "record": updated})
+
+    @app.delete("/api/attendance/<int:attendance_id>")
+    @require_staff_auth
+    def api_delete_attendance(attendance_id: int):
+        delete_attendance(
+            attendance_id=attendance_id,
+            db_path=app.config["DB_PATH"],
+        )
+        return jsonify({"ok": True})
+
     @app.get("/api/fees")
     @require_staff_auth
     def api_list_fees():
@@ -279,6 +309,20 @@ def create_app(db_path: Path | str | None = None) -> Flask:
         )
         return jsonify({"ok": True, **data})
 
+    @app.post("/api/fees")
+    @require_staff_auth
+    def api_create_fee():
+        payload = request.get_json(silent=True) or {}
+        created = create_fee_record(
+            roll_number=payload.get("roll_number", ""),
+            fee_month=payload.get("fee_month", ""),
+            fee_amount=payload.get("fee_amount"),
+            paid_amount=payload.get("paid_amount", 0),
+            due_date=payload.get("due_date"),
+            db_path=app.config["DB_PATH"],
+        )
+        return jsonify({"ok": True, "record": created}), 201
+
     @app.patch("/api/fees/<int:fee_id>")
     @app.post("/api/fees/<int:fee_id>")
     @require_staff_auth
@@ -292,6 +336,26 @@ def create_app(db_path: Path | str | None = None) -> Flask:
             db_path=app.config["DB_PATH"],
         )
         return jsonify({"ok": True, **result})
+
+    @app.put("/api/fees/<int:fee_id>")
+    @require_staff_auth
+    def api_edit_fee_full(fee_id: int):
+        payload = request.get_json(silent=True) or {}
+        updated = edit_fee_record(
+            fee_id=fee_id,
+            fee_month=payload.get("fee_month", ""),
+            fee_amount=payload.get("fee_amount"),
+            paid_amount=payload.get("paid_amount", 0),
+            due_date=payload.get("due_date"),
+            db_path=app.config["DB_PATH"],
+        )
+        return jsonify({"ok": True, "record": updated})
+
+    @app.delete("/api/fees/<int:fee_id>")
+    @require_staff_auth
+    def api_delete_fee(fee_id: int):
+        remove_fee_record(fee_id=fee_id, db_path=app.config["DB_PATH"])
+        return jsonify({"ok": True})
 
     @app.get("/api/settings/custom-fields")
     @require_staff_auth

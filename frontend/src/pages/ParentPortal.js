@@ -56,7 +56,10 @@ export function createParentPortalPage({ onOfflineError }) {
       return "";
     }
 
-    const { student, overall_status, fee_summary, records } = state.result;
+    const { student, overall_status, fee_summary, records, attendance_summary } = state.result;
+    const attPct = attendance_summary ? attendance_summary.attendance_percentage : 0;
+    const attPresent = attendance_summary ? attendance_summary.present_days : 0;
+    const attTotal = attendance_summary ? attendance_summary.total_recorded_days : 0;
     const columns = [
       { key: "fee_month", label: "Fee Month" },
       { key: "due_date", label: "Due Date" },
@@ -98,7 +101,7 @@ export function createParentPortalPage({ onOfflineError }) {
           <div>${renderStatusBadge(overall_status)}</div>
         </div>
 
-        <div class="parent-summary-grid">
+        <div class="parent-summary-grid" style="grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));">
           <div class="mini-metric">
             <div class="mini-metric-label">Total Assigned Fees</div>
             <div class="mini-metric-value tabular-nums">${escapeHtml(
@@ -119,6 +122,15 @@ export function createParentPortalPage({ onOfflineError }) {
                 : "var(--color-success-text)"
             };">
               ${escapeHtml(formatCurrency(fee_summary.total_unpaid))}
+            </div>
+          </div>
+          <div class="mini-metric">
+            <div class="mini-metric-label">Attendance Status</div>
+            <div class="mini-metric-value tabular-nums" style="color: var(--color-primary-dark);">
+              ${escapeHtml(attPct)}%
+            </div>
+            <div style="font-size:0.75rem;color:var(--color-text-subtle);margin-top:2px;">
+              ${escapeHtml(attPresent)} / ${escapeHtml(attTotal)} recorded days
             </div>
           </div>
         </div>

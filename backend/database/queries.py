@@ -158,6 +158,33 @@ def update_fee_payment(
     return fetch_fee_by_id(conn, fee_id)
 
 
+def update_fee_record_full(
+    conn: sqlite3.Connection,
+    fee_id: int,
+    fee_month: str,
+    fee_amount: float,
+    paid_amount: float,
+    payment_status: str,
+    due_date: str | None = None,
+) -> dict[str, Any] | None:
+    """Update all editable fields on an existing fee record."""
+    conn.execute(
+        """
+        UPDATE Fees
+        SET fee_month = ?, fee_amount = ?, paid_amount = ?, payment_status = ?, due_date = ?
+        WHERE id = ?;
+        """,
+        (fee_month, fee_amount, paid_amount, payment_status, due_date, fee_id),
+    )
+    return fetch_fee_by_id(conn, fee_id)
+
+
+def delete_fee_record(conn: sqlite3.Connection, fee_id: int) -> bool:
+    """Delete a fee record by ID."""
+    cursor = conn.execute("DELETE FROM Fees WHERE id = ?;", (fee_id,))
+    return cursor.rowcount > 0
+
+
 def fetch_attendance_records(
     conn: sqlite3.Connection,
     class_name: str = "",
@@ -243,6 +270,54 @@ def insert_attendance_record(
         (cursor.lastrowid,),
     ).fetchone()
     return dict(row)
+
+
+def fetch_attendance_by_id(
+    conn: sqlite3.Connection, attendance_id: int
+) -> dict[str, Any] | None:
+    """Return a single attendance row joined with student info."""
+    row = conn.execute(
+        """
+        SELECT
+            a.id,
+            a.student_id,
+            s.roll_number,
+            s.full_name,
+            s.class_name,
+            s.section,
+            a.attendance_date,
+            a.status
+        FROM Attendance a
+        JOIN Students s ON s.id = a.student_id
+        WHERE a.id = ?;
+        """,
+        (attendance_id,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def update_attendance_record(
+    conn: sqlite3.Connection,
+    attendance_id: int,
+    attendance_date: str,
+    status: str,
+) -> dict[str, Any] | None:
+    """Update date and/or status on an existing attendance record."""
+    conn.execute(
+        """
+        UPDATE Attendance
+        SET attendance_date = ?, status = ?
+        WHERE id = ?;
+        """,
+        (attendance_date, status, attendance_id),
+    )
+    return fetch_attendance_by_id(conn, attendance_id)
+
+
+def delete_attendance_record(conn: sqlite3.Connection, attendance_id: int) -> bool:
+    """Delete an attendance record by ID."""
+    cursor = conn.execute("DELETE FROM Attendance WHERE id = ?;", (attendance_id,))
+    return cursor.rowcount > 0
 
 
 def fetch_class_attendance_aggregates(conn: sqlite3.Connection) -> list[dict[str, Any]]:

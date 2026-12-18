@@ -118,3 +118,91 @@ def test_generate_branded_student_performance_pdf(staff_client):
     assert "Al-Noor_Report_AN-101.pdf" in res.headers.get("Content-Disposition", "")
     assert res.data.startswith(b"%PDF-")
     assert len(res.data) > 1500
+
+
+def test_admin_settings_fee_crud_updates_admin_and_parent_views(client, staff_client):
+    """Admin can Add, Update, and Delete student fee records and both Admin & Parent views reflect changes."""
+    before_parent = client.get("/api/parent/fee-status?roll_number=AN-101").get_json()
+    before_unpaid = before_parent["fee_summary"]["total_unpaid"]
+
+    # Create
+    create_res = staff_client.post(
+        "/api/fees",
+        json={
+            "roll_number": "AN-101",
+            "fee_month": "December 2026",
+            "fee_amount": 2500,
+            "paid_amount": 0,
+            "due_date": "2026-12-10",
+        },
+    )
+    assert create_res.status_code == 201
+    fee_id = create_res.get_json()["record"]["id"]
+
+    after_create_parent = client.get("/api/parent/fee-status?roll_number=AN-101").get_json()
+    assert after_create_parent["fee_summary"]["total_unpaid"] == before_unpaid + 2500.0
+    after_create_admin = staff_client.get("/api/fees?search=AN-101&fee_month=December%202026").get_json()
+    assert after_create_admin["count"] == 1
+
+    # Update
+    update_res = staff_client.put(
+        f"/api/fees/{fee_id}",
+        json={
+            "fee_month": "December 2026",
+            "fee_amount": 2500,
+            "paid_amount": 2500,
+            "due_date": "2026-12-10",
+        },
+    )
+    assert update_res.status_code == 200
+    assert update_res.get_json()["record"]["payment_status"] == "Paid"
+
+    after_update_parent = client.get("/api/parent/fee-status?roll_number=AN-101").get_json()
+    assert after_update_parent["fee_summary"]["total_unpaid"] == before_unpaid
+
+    # Delete
+    del_res = staff_client.delete(f"/api/fees/{fee_id}")
+    assert del_res.status_code == 200
+
+    after_del_parent = client.get("/api/parent/fee-status?roll_number=AN-101").get_json()
+    assert len(after_del_parent["records"]) == 3
+    assert after_del_parent["fee_summary"]["total_unpaid"] == before_unpaid
+
+
+def test_admin_settings_attendance_crud_updates_admin_and_parent_views(client, staff_client):
+    """Admin can Add, Update, and Delete attendance records and both Admin & Parent views reflect changes."""
+    before_parent = client.get("/api/parent/fee-status?roll_number=AN-101").get_json()
+    before_days = before_parent["attendance_summary"]["total_recorded_days"]
+    before_present = before_parent["attendance_summary"]["present_days"]
+
+    # Create
+    create_res = staff_client.post(
+        "/api/attendance",
+        json={"roll_number": "AN-101", "attendance_date": "2026-11-25", "status": "Absent"},
+    )
+    assert create_res.status_code == 201
+    att_id = create_res.get_json()["record"]["id"]
+
+    after_create_parent = client.get("/api/parent/fee-status?roll_number=AN-101").get_json()
+    assert after_create_parent["attendance_summary"]["total_recorded_days"] == before_days + 1
+    assert after_create_parent["attendance_summary"]["present_days"] == before_present
+
+    # Update Absent -> Present
+    update_res = staff_client.put(
+        f"/api/attendance/{att_id}",
+        json={"attendance_date": "2026-11-25", "status": "Present"},
+    )
+    assert update_res.status_code == 200
+    assert update_res.get_json()["record"]["status"] == "Present"
+
+    after_update_parent = client.get("/api/parent/fee-status?roll_number=AN-101").get_json()
+    assert after_update_parent["attendance_summary"]["present_days"] == before_present + 1
+    after_update_admin = staff_client.get("/api/students/AN-101").get_json()
+    assert after_update_admin["attendance_summary"]["present_days"] == before_present + 1
+
+    # Delete
+    del_res = staff_client.delete(f"/api/attendance/{att_id}")
+    assert del_res.status_code == 200
+
+    after_del_parent = client.get("/api/parent/fee-status?roll_number=AN-101").get_json()
+    assert after_del_parent["attendance_summary"]["total_recorded_days"] == before_days

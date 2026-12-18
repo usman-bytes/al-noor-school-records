@@ -101,6 +101,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ roll_number, attendance_date, status })
     }),
+  updateAttendance: (attendanceId, { attendance_date, status }) =>
+    request(`/attendance/${encodeURIComponent(attendanceId)}`, {
+      method: "PUT",
+      body: JSON.stringify({ attendance_date, status })
+    }),
+  deleteAttendance: (attendanceId) =>
+    request(`/attendance/${encodeURIComponent(attendanceId)}`, {
+      method: "DELETE"
+    }),
   getFees: ({ className = "", feeMonth = "", status = "", search = "" } = {}) => {
     const params = new URLSearchParams();
     if (className && className !== "All") params.set("class_name", className);
@@ -110,10 +119,24 @@ export const api = {
     const qs = params.toString();
     return request(`/fees${qs ? `?${qs}` : ""}`);
   },
+  createFee: ({ roll_number, fee_month, fee_amount, paid_amount, due_date }) =>
+    request("/fees", {
+      method: "POST",
+      body: JSON.stringify({ roll_number, fee_month, fee_amount, paid_amount, due_date })
+    }),
   updateFeePayment: (feeId, paidAmount) =>
     request(`/fees/${encodeURIComponent(feeId)}`, {
       method: "PATCH",
       body: JSON.stringify({ paid_amount: paidAmount })
+    }),
+  updateFeeFull: (feeId, { fee_month, fee_amount, paid_amount, due_date }) =>
+    request(`/fees/${encodeURIComponent(feeId)}`, {
+      method: "PUT",
+      body: JSON.stringify({ fee_month, fee_amount, paid_amount, due_date })
+    }),
+  deleteFee: (feeId) =>
+    request(`/fees/${encodeURIComponent(feeId)}`, {
+      method: "DELETE"
     }),
   getCustomFields: () => request("/settings/custom-fields"),
   createCustomField: ({ field_label, field_type, is_required }) =>

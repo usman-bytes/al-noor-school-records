@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Al-Noor Records Logo">
+  <defs>
+    <linearGradient id="alNoorGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4F46E5" />
+      <stop offset="60%" stop-color="#5B21B6" />
+      <stop offset="100%" stop-color="#7C3AED" />
+    </linearGradient>
+  </defs>
+  <!-- Rounded-square academic badge -->
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#alNoorGrad)" />
+  <rect x="38" y="38" width="436" height="436" rx="94" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="6" />
+  <!-- School roof / gable -->
+  <path d="M126 208 L256 122 L386 208" fill="none" stroke="#FFFFFF" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Open school ledger / document body -->
+  <rect x="148" y="206" width="216" height="180" rx="22" fill="#FFFFFF" fill-opacity="0.96" />
+  <!-- Cyan accent header strip on ledger -->
+  <rect x="172" y="232" width="168" height="18" rx="9" fill="#06B6D4" />
+  <!-- Ledger lines -->
+  <rect x="172" y="268" width="98" height="14" rx="7" fill="#CBD5E1" />
+  <rect x="172" y="296" width="84" height="14" rx="7" fill="#CBD5E1" />
+  <rect x="172" y="324" width="108" height="14" rx="7" fill="#CBD5E1" />
+  <!-- Verified green check badge -->
+  <circle cx="332" cy="336" r="56" fill="#16A34A" stroke="#FFFFFF" stroke-width="10" />
+  <path d="M306 337 L324 355 L359 318" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

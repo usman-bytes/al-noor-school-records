@@ -1,0 +1,12 @@
+{
+  "name": "al-noor-school-records",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:frontend": "npm --prefix frontend run build",
+    "seed": "python -m backend.database.seed",
+    "api": "python -m backend.api.index",
+    "test": "python -m pytest -v"
+  }
+}
